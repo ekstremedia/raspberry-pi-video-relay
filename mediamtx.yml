@@ -1,0 +1,27 @@
+###############################################
+# MediaMTX configuration for Video Relay
+###############################################
+
+# RTMP server
+rtmp: yes
+rtmpAddress: :1935
+
+# RTSP server
+rtsp: yes
+rtspAddress: :8554
+
+# HLS server
+hls: yes
+hlsAddress: :8888
+hlsAllowOrigins: ['*']
+hlsVariant: lowLatency
+
+# Paths
+paths:
+  incoming:
+    source: publisher
+
+  live:
+    source: publisher
+
+  all_others:

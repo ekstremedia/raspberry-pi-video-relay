@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Video Relay</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117; --surface: #1a1d27; --surface2: #242836;
+    --border: #2e3346; --text: #e4e4e7; --text-dim: #9499b0;
+    --accent: #6366f1; --accent-hover: #818cf8;
+    --green: #22c55e; --red: #ef4444; --yellow: #eab308;
+    --radius: 10px;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* Header */
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .header h1 { font-size: 18px; font-weight: 600; }
+  .badge { padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .badge-offline { background: #1c1c1c; color: var(--text-dim); }
+  .badge-live { background: rgba(34,197,94,0.15); color: var(--green); }
+  .badge-processing { background: rgba(99,102,241,0.15); color: var(--accent-hover); }
+
+  /* Main layout */
+  .main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+
+  /* Video player */
+  .player-wrap { position: relative; width: 100%; padding-top: 56.25%; background: #000; border-radius: var(--radius); overflow: hidden; margin-bottom: 12px; }
+  .player-wrap video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
+  .no-signal { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0a0a0a; }
+  .no-signal .static-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0.06; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,0.03) 2px, rgba(255,255,255,0.03) 4px); animation: scanlines 0.1s linear infinite; }
+  @keyframes scanlines { 0% { transform: translateY(0); } 100% { transform: translateY(4px); } }
+  .no-signal .icon { font-size: 48px; margin-bottom: 12px; opacity: 0.3; }
+  .no-signal .label { font-size: 14px; color: var(--text-dim); }
+
+  /* Status bar */
+  .status-bar { display: flex; gap: 20px; padding: 8px 14px; background: var(--surface); border-radius: var(--radius); margin-bottom: 16px; font-size: 13px; color: var(--text-dim); flex-wrap: wrap; }
+  .status-bar span::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .status-bar .st-on::before { background: var(--green); }
+  .status-bar .st-off::before { background: var(--text-dim); }
+
+  /* Cards */
+  .cards { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 700px) { .cards { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .card h2 { font-size: 14px; font-weight: 600; margin-bottom: 14px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* URL display */
+  .url-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .url-row label { font-size: 12px; color: var(--text-dim); min-width: 55px; }
+  .url-box { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 13px; font-family: 'SF Mono', 'Fira Code', monospace; color: var(--text); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: border-color 0.2s; }
+  .url-box:hover { border-color: var(--accent); }
+  .url-box.copied { border-color: var(--green); }
+
+  /* Controls */
+  .ctrl-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .ctrl-row label { font-size: 13px; color: var(--text-dim); min-width: 80px; }
+
+  /* Buttons */
+  .btn { padding: 7px 16px; border: none; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-danger { background: var(--red); color: #fff; }
+  .btn-danger:hover { background: #dc2626; }
+  .btn-sm { padding: 5px 12px; font-size: 12px; }
+  .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-dim); }
+  .btn-outline:hover { border-color: var(--text); color: var(--text); }
+  .btn-outline.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* Toggle */
+  .toggle { position: relative; width: 44px; height: 24px; appearance: none; background: var(--surface2); border-radius: 12px; cursor: pointer; border: 1px solid var(--border); transition: background 0.2s; }
+  .toggle:checked { background: var(--accent); border-color: var(--accent); }
+  .toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+  .toggle:checked::after { transform: translateX(20px); }
+
+  /* Sliders */
+  input[type="range"] { flex: 1; accent-color: var(--accent); height: 6px; background: var(--surface2); border-radius: 3px; cursor: pointer; }
+  .slider-val { font-size: 12px; color: var(--text-dim); min-width: 36px; text-align: right; font-family: monospace; }
+
+  /* Input */
+  .text-input { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 13px; color: var(--text); font-family: 'SF Mono', 'Fira Code', monospace; }
+  .text-input:focus { outline: none; border-color: var(--accent); }
+
+  /* Relay status dot */
+  .relay-status { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot-green { background: var(--green); }
+  .dot-red { background: var(--red); }
+  .dot-gray { background: var(--text-dim); }
+
+  /* Selects */
+  select { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 13px; color: var(--text); cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%239499b0' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 28px; }
+  select:focus { outline: none; border-color: var(--accent); }
+  select option { background: var(--bg); color: var(--text); }
+
+  /* Helper text */
+  .card-helper { font-size: 12px; color: var(--text-dim); margin-bottom: 12px; line-height: 1.4; }
+  .url-hint { font-size: 11px; color: var(--text-dim); opacity: 0.6; margin-left: 4px; }
+  .url-sublabel { display: block; font-size: 11px; color: var(--text-dim); opacity: 0.7; margin-top: 1px; }
+
+  /* Detected devices list */
+  .device-list { margin: 8px 0; }
+  .device-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 4px; cursor: pointer; font-size: 13px; transition: border-color 0.15s, background 0.15s; }
+  .device-item:hover { border-color: var(--accent); background: var(--surface2); }
+  .device-item .dev-path { font-family: 'SF Mono', 'Fira Code', monospace; color: var(--accent-hover); }
+  .device-item .dev-name { color: var(--text-dim); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Video Relay</h1>
+  <div id="streamBadge" class="badge badge-offline">No Signal</div>
+</div>
+
+<div class="main">
+  <!-- Video Player -->
+  <div class="player-wrap">
+    <video id="video" muted autoplay playsinline></video>
+    <div id="noSignal" class="no-signal">
+      <div class="static-bg"></div>
+      <div class="icon">&#9655;</div>
+      <div class="label">Waiting for stream...</div>
+      <div class="label" id="noSignalUrl" style="margin-top:8px; font-family: 'SF Mono','Fira Code',monospace; font-size:12px; opacity:0.5;"></div>
+    </div>
+  </div>
+
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <span id="stProcessor" class="st-off">Processor: off</span>
+    <span id="stRelay" class="st-off">Relay: off</span>
+  </div>
+
+  <!-- Control Cards -->
+  <div class="cards">
+
+    <!-- Input Source -->
+    <div class="card">
+      <h2>Input Source</h2>
+      <div class="card-helper">Choose the video input: receive via RTMP from an external device, or capture directly from a USB/Pi camera.</div>
+      <div class="ctrl-row">
+        <label>Source</label>
+        <select id="inputType" onchange="inputTypeChanged()">
+          <option value="rtmp">RTMP (Network)</option>
+          <option value="usb">USB Camera</option>
+          <option value="picamera">Pi Camera (CSI)</option>
+        </select>
+      </div>
+
+      <!-- RTMP section -->
+      <div id="rtmpSection">
+        <div class="url-row">
+          <label>RTMP In<span class="url-sublabel">Send stream here</span></label>
+          <div class="url-box" id="rtmpUrl" onclick="copyUrl(this)">loading...</div>
+          <span class="url-hint">(click to copy)</span>
+        </div>
+      </div>
+
+      <!-- Device section (USB / Pi Camera) -->
+      <div id="deviceSection" style="display:none;">
+        <div class="ctrl-row">
+          <label>Device</label>
+          <input type="text" class="text-input" id="devicePath" value="/dev/video0" placeholder="/dev/video0">
+          <button class="btn btn-sm btn-outline" onclick="scanDevices()">Scan</button>
+        </div>
+        <div id="deviceList" class="device-list"></div>
+        <div class="ctrl-row">
+          <label>Resolution</label>
+          <select id="captureRes">
+            <option value="1920x1080">1920x1080</option>
+            <option value="1280x720" selected>1280x720</option>
+            <option value="854x480">854x480</option>
+            <option value="640x480">640x480</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <label>Framerate</label>
+          <select id="captureFps">
+            <option value="15">15</option>
+            <option value="24">24</option>
+            <option value="25">25</option>
+            <option value="30" selected>30</option>
+            <option value="60">60</option>
+          </select>
+        </div>
+        <div class="ctrl-row" id="inputFormatRow">
+          <label>Input Fmt</label>
+          <select id="captureFormat">
+            <option value="mjpeg">MJPEG</option>
+            <option value="yuyv422">YUYV</option>
+            <option value="">Auto</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- HLS Out (always visible) -->
+      <div class="url-row" style="margin-top:10px;">
+        <label>HLS Out<span class="url-sublabel">Watch in browser/VLC</span></label>
+        <div class="url-box" id="hlsUrl" onclick="copyUrl(this)">loading...</div>
+        <span class="url-hint">(click to copy)</span>
+      </div>
+
+      <div class="ctrl-row" style="margin-top:6px;">
+        <label></label>
+        <button class="btn btn-sm btn-primary" onclick="applyInputSource()">Apply Input</button>
+      </div>
+    </div>
+
+    <!-- Video Processing -->
+    <div class="card">
+      <h2>Video Processing</h2>
+      <div class="card-helper">Adjust the image before it reaches viewers. Passthrough mode uses zero CPU.</div>
+      <div class="ctrl-row">
+        <label>Processor</label>
+        <input type="checkbox" class="toggle" id="procToggle" onchange="toggleProcessor()">
+      </div>
+      <div class="ctrl-row">
+        <label>Flip</label>
+        <button class="btn btn-sm btn-outline" id="btnHflip" onclick="toggleFlip('hflip')">H-Flip</button>
+        <button class="btn btn-sm btn-outline" id="btnVflip" onclick="toggleFlip('vflip')">V-Flip</button>
+      </div>
+      <div class="ctrl-row">
+        <label>Brightness</label>
+        <input type="range" id="brightness" min="-1" max="1" step="0.05" value="0" oninput="sliderChange()">
+        <span class="slider-val" id="brightnessVal">0</span>
+      </div>
+      <div class="ctrl-row">
+        <label>Contrast</label>
+        <input type="range" id="contrast" min="0" max="3" step="0.05" value="1" oninput="sliderChange()">
+        <span class="slider-val" id="contrastVal">1</span>
+      </div>
+      <div class="ctrl-row">
+        <label>Saturation</label>
+        <input type="range" id="saturation" min="0" max="3" step="0.05" value="1" oninput="sliderChange()">
+        <span class="slider-val" id="saturationVal">1</span>
+      </div>
+      <div class="ctrl-row">
+        <label>Gamma</label>
+        <input type="range" id="gamma" min="0.1" max="5" step="0.1" value="1" oninput="sliderChange()">
+        <span class="slider-val" id="gammaVal">1</span>
+      </div>
+      <div class="ctrl-row">
+        <label></label>
+        <button class="btn btn-sm btn-outline" onclick="resetFilters()">Reset All</button>
+        <button class="btn btn-sm btn-primary" onclick="applyFilters()">Apply</button>
+      </div>
+    </div>
+
+    <!-- Output Settings -->
+    <div class="card">
+      <h2>Output Settings</h2>
+      <div class="card-helper">Controls the output encoding. Leave at defaults for zero-CPU passthrough. Changing any setting enables re-encoding.</div>
+      <div class="ctrl-row">
+        <label>Resolution</label>
+        <select id="outResolution">
+          <option value="source">Source (passthrough)</option>
+          <option value="1920x1080">1920x1080</option>
+          <option value="1280x720">1280x720</option>
+          <option value="854x480">854x480</option>
+          <option value="640x360">640x360</option>
+        </select>
+      </div>
+      <div class="ctrl-row">
+        <label>Bitrate</label>
+        <select id="outBitrate">
+          <option value="auto">Auto</option>
+          <option value="1000">1000 kbps</option>
+          <option value="2000">2000 kbps</option>
+          <option value="3000">3000 kbps</option>
+          <option value="5000">5000 kbps</option>
+          <option value="8000">8000 kbps</option>
+          <option value="10000">10000 kbps</option>
+          <option value="15000">15000 kbps</option>
+          <option value="20000">20000 kbps</option>
+        </select>
+      </div>
+      <div class="ctrl-row">
+        <label>FPS</label>
+        <select id="outFps">
+          <option value="source">Source</option>
+          <option value="24">24</option>
+          <option value="25">25</option>
+          <option value="30">30</option>
+          <option value="60">60</option>
+        </select>
+      </div>
+      <div class="ctrl-row">
+        <label>Codec</label>
+        <select id="outCodec">
+          <option value="h264">H.264</option>
+          <option value="h265">H.265 (HEVC)</option>
+        </select>
+      </div>
+      <div class="ctrl-row">
+        <label>Preset</label>
+        <select id="outPreset">
+          <option value="ultrafast">Ultra Fast</option>
+          <option value="superfast">Super Fast</option>
+          <option value="veryfast">Very Fast</option>
+          <option value="faster">Faster</option>
+          <option value="fast">Fast</option>
+          <option value="medium">Medium (best quality)</option>
+        </select>
+      </div>
+      <div class="ctrl-row">
+        <label></label>
+        <button class="btn btn-sm btn-outline" onclick="resetOutput()">Reset</button>
+        <button class="btn btn-sm btn-primary" onclick="applyOutput()">Apply</button>
+      </div>
+    </div>
+
+    <!-- Relay -->
+    <div class="card" style="grid-column: 1 / -1;">
+      <h2>Relay</h2>
+      <div class="card-helper">Forward the processed stream to a remote server (YouTube, Twitch, custom RTMP).</div>
+      <div class="ctrl-row">
+        <label>Enable</label>
+        <input type="checkbox" class="toggle" id="relayToggle" onchange="toggleRelay()">
+        <div class="relay-status">
+          <div class="dot dot-gray" id="relayDot"></div>
+          <span id="relayLabel">Disconnected</span>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <label>Dest URL</label>
+        <input type="text" class="text-input" id="relayUrl" placeholder="rtmp://server:1935/live/stream">
+        <button class="btn btn-sm btn-primary" onclick="saveRelayUrl()">Save</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest/dist/hls.min.js"></script>
+<script>
+// ---------- State ----------
+let hlsPlayer = null;
+let retryTimer = null;
+let playerActive = false;
+let inputSourceSynced = false;
+
+const video = document.getElementById('video');
+const noSignal = document.getElementById('noSignal');
+
+// ---------- HLS Player ----------
+function getHlsUrl() {
+  // Use the same hostname the browser is on, with HLS port
+  const hlsPort = new URLSearchParams(window.location.search).get('hlsPort') || '8888';
+  return `http://${window.location.hostname}:${hlsPort}/live`;
+}
+
+function startPlayer() {
+  const url = getHlsUrl();
+  if (Hls.isSupported()) {
+    if (hlsPlayer) hlsPlayer.destroy();
+    hlsPlayer = new Hls({
+      lowLatencyMode: true,
+      liveSyncDurationCount: 3,
+      liveMaxLatencyDurationCount: 6,
+      enableWorker: true,
+    });
+    hlsPlayer.loadSource(url);
+    hlsPlayer.attachMedia(video);
+    hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => {
+      video.play().catch(() => {});
+      showPlayer(true);
+    });
+    hlsPlayer.on(Hls.Events.ERROR, (_, data) => {
+      if (data.fatal) {
+        showPlayer(false);
+        scheduleRetry();
+      }
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = url;
+    video.addEventListener('loadedmetadata', () => {
+      video.play().catch(() => {});
+      showPlayer(true);
+    });
+    video.addEventListener('error', () => {
+      showPlayer(false);
+      scheduleRetry();
+    });
+  }
+}
+
+function showPlayer(active) {
+  playerActive = active;
+  noSignal.style.display = active ? 'none' : 'flex';
+  updateBadge();
+}
+
+function scheduleRetry() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = setTimeout(startPlayer, 3000);
+}
+
+function updateBadge() {
+  const badge = document.getElementById('streamBadge');
+  const procOn = document.getElementById('procToggle').checked;
+  if (!playerActive) {
+    badge.className = 'badge badge-offline';
+    badge.textContent = 'No Signal';
+  } else if (procOn) {
+    badge.className = 'badge badge-processing';
+    badge.textContent = 'Processing';
+  } else {
+    badge.className = 'badge badge-live';
+    badge.textContent = 'Live';
+  }
+}
+
+// ---------- API helpers ----------
+async function api(endpoint, method = 'GET', body = null) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(endpoint, opts);
+  return res.json();
+}
+
+// ---------- Config ----------
+async function loadConfig() {
+  const cfg = await api('/api/config');
+  document.getElementById('rtmpUrl').textContent = cfg.rtmpIngestUrl;
+  document.getElementById('hlsUrl').textContent = cfg.hlsPlaybackUrl;
+  document.getElementById('noSignalUrl').textContent = 'Push a stream to ' + cfg.rtmpIngestUrl;
+}
+
+// ---------- Input source controls ----------
+function inputTypeChanged() {
+  const type = document.getElementById('inputType').value;
+  document.getElementById('rtmpSection').style.display = type === 'rtmp' ? '' : 'none';
+  document.getElementById('deviceSection').style.display = type !== 'rtmp' ? '' : 'none';
+  document.getElementById('inputFormatRow').style.display = type === 'usb' ? '' : 'none';
+}
+
+async function scanDevices() {
+  const listEl = document.getElementById('deviceList');
+  listEl.innerHTML = '<div style="font-size:12px;color:var(--text-dim);padding:4px;">Scanning...</div>';
+  try {
+    const data = await api('/api/devices');
+    if (!data.devices || data.devices.length === 0) {
+      listEl.innerHTML = '<div style="font-size:12px;color:var(--text-dim);padding:4px;">No devices found</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    data.devices.forEach(d => {
+      const item = document.createElement('div');
+      item.className = 'device-item';
+      item.innerHTML = `<span class="dev-path">${d.device}</span><span class="dev-name">${d.name}</span>`;
+      item.onclick = () => { document.getElementById('devicePath').value = d.device; };
+      listEl.appendChild(item);
+    });
+  } catch (e) {
+    listEl.innerHTML = '<div style="font-size:12px;color:var(--red);padding:4px;">Scan failed</div>';
+  }
+}
+
+async function applyInputSource() {
+  const type = document.getElementById('inputType').value;
+  const body = { type };
+  if (type !== 'rtmp') {
+    body.device = document.getElementById('devicePath').value;
+    const [w, h] = document.getElementById('captureRes').value.split('x');
+    body.width = w;
+    body.height = h;
+    body.framerate = document.getElementById('captureFps').value;
+    body.inputFormat = type === 'usb' ? document.getElementById('captureFormat').value : '';
+  }
+  const res = await api('/api/processor/input', 'POST', body);
+  if (res.inputSource) syncInputSource(res.inputSource);
+}
+
+function syncInputSource(src) {
+  if (!src) return;
+  document.getElementById('inputType').value = src.type;
+  inputTypeChanged();
+  if (src.device) document.getElementById('devicePath').value = src.device;
+  if (src.width && src.height) document.getElementById('captureRes').value = `${src.width}x${src.height}`;
+  if (src.framerate) document.getElementById('captureFps').value = src.framerate;
+  if (src.inputFormat !== undefined) document.getElementById('captureFormat').value = src.inputFormat;
+}
+
+// ---------- Status polling ----------
+async function pollStatus() {
+  try {
+    const st = await api('/api/status');
+
+    // Processor
+    const procEl = document.getElementById('stProcessor');
+    const procToggle = document.getElementById('procToggle');
+    const srcType = st.processor.inputSource ? st.processor.inputSource.type : 'rtmp';
+    const srcLabel = srcType === 'usb' ? 'USB Cam' : srcType === 'picamera' ? 'Pi Cam' : 'RTMP';
+    if (st.processor.running) {
+      procEl.className = 'st-on';
+      const mode = st.processor.filters ? 'filtering' : 'passthrough';
+      procEl.textContent = `Processor: ${mode} (${srcLabel})`;
+      procToggle.checked = true;
+    } else {
+      procEl.className = 'st-off';
+      procEl.textContent = 'Processor: off';
+      procToggle.checked = false;
+    }
+
+    // Sync settings from server
+    syncSliders(st.processor.settings);
+    syncOutputSettings(st.processor.outputSettings);
+    if (!inputSourceSynced) {
+      syncInputSource(st.processor.inputSource);
+      inputSourceSynced = true;
+    }
+
+    // Relay
+    const relayEl = document.getElementById('stRelay');
+    const relayToggle = document.getElementById('relayToggle');
+    const relayDot = document.getElementById('relayDot');
+    const relayLabel = document.getElementById('relayLabel');
+    if (st.relay.running) {
+      relayEl.className = 'st-on';
+      relayEl.textContent = 'Relay: connected';
+      relayToggle.checked = true;
+      relayDot.className = 'dot dot-green';
+      relayLabel.textContent = 'Connected';
+    } else {
+      relayEl.className = 'st-off';
+      relayEl.textContent = 'Relay: off';
+      relayToggle.checked = false;
+      relayDot.className = 'dot dot-gray';
+      relayLabel.textContent = 'Disconnected';
+    }
+    if (st.relay.url) {
+      document.getElementById('relayUrl').value = st.relay.url;
+    }
+
+    updateBadge();
+  } catch (e) {
+    // Server unreachable
+  }
+}
+
+function syncSliders(settings) {
+  if (!settings) return;
+  document.getElementById('btnHflip').classList.toggle('active', settings.hflip);
+  document.getElementById('btnVflip').classList.toggle('active', settings.vflip);
+  document.getElementById('brightness').value = settings.brightness;
+  document.getElementById('brightnessVal').textContent = settings.brightness;
+  document.getElementById('contrast').value = settings.contrast;
+  document.getElementById('contrastVal').textContent = settings.contrast;
+  document.getElementById('saturation').value = settings.saturation;
+  document.getElementById('saturationVal').textContent = settings.saturation;
+  document.getElementById('gamma').value = settings.gamma;
+  document.getElementById('gammaVal').textContent = settings.gamma;
+}
+
+// ---------- Processor controls ----------
+async function toggleProcessor() {
+  const on = document.getElementById('procToggle').checked;
+  await api(on ? '/api/processor/start' : '/api/processor/stop', 'POST');
+  updateBadge();
+}
+
+function toggleFlip(which) {
+  const btn = document.getElementById(which === 'hflip' ? 'btnHflip' : 'btnVflip');
+  btn.classList.toggle('active');
+}
+
+function sliderChange() {
+  document.getElementById('brightnessVal').textContent = document.getElementById('brightness').value;
+  document.getElementById('contrastVal').textContent = document.getElementById('contrast').value;
+  document.getElementById('saturationVal').textContent = document.getElementById('saturation').value;
+  document.getElementById('gammaVal').textContent = document.getElementById('gamma').value;
+}
+
+async function applyFilters() {
+  await api('/api/processor/settings', 'POST', {
+    hflip: document.getElementById('btnHflip').classList.contains('active'),
+    vflip: document.getElementById('btnVflip').classList.contains('active'),
+    brightness: parseFloat(document.getElementById('brightness').value),
+    contrast: parseFloat(document.getElementById('contrast').value),
+    saturation: parseFloat(document.getElementById('saturation').value),
+    gamma: parseFloat(document.getElementById('gamma').value),
+  });
+}
+
+function resetFilters() {
+  document.getElementById('brightness').value = 0;
+  document.getElementById('contrast').value = 1;
+  document.getElementById('saturation').value = 1;
+  document.getElementById('gamma').value = 1;
+  document.getElementById('btnHflip').classList.remove('active');
+  document.getElementById('btnVflip').classList.remove('active');
+  sliderChange();
+  applyFilters();
+}
+
+// ---------- Output settings ----------
+function syncOutputSettings(os) {
+  if (!os) return;
+  document.getElementById('outResolution').value = os.resolution;
+  document.getElementById('outBitrate').value = os.bitrate;
+  document.getElementById('outFps').value = os.fps;
+  document.getElementById('outCodec').value = os.codec;
+  document.getElementById('outPreset').value = os.preset;
+}
+
+async function applyOutput() {
+  await api('/api/processor/output', 'POST', {
+    resolution: document.getElementById('outResolution').value,
+    bitrate: document.getElementById('outBitrate').value,
+    fps: document.getElementById('outFps').value,
+    codec: document.getElementById('outCodec').value,
+    preset: document.getElementById('outPreset').value,
+  });
+}
+
+function resetOutput() {
+  document.getElementById('outResolution').value = 'source';
+  document.getElementById('outBitrate').value = 'auto';
+  document.getElementById('outFps').value = 'source';
+  document.getElementById('outCodec').value = 'h264';
+  document.getElementById('outPreset').value = 'ultrafast';
+  applyOutput();
+}
+
+// ---------- Relay controls ----------
+async function toggleRelay() {
+  const on = document.getElementById('relayToggle').checked;
+  if (on) {
+    const url = document.getElementById('relayUrl').value;
+    if (url) {
+      await api('/api/relay/config', 'POST', { url });
+      await api('/api/relay/start', 'POST');
+    } else {
+      document.getElementById('relayToggle').checked = false;
+      alert('Enter a relay destination URL first');
+    }
+  } else {
+    await api('/api/relay/stop', 'POST');
+  }
+}
+
+async function saveRelayUrl() {
+  const url = document.getElementById('relayUrl').value;
+  await api('/api/relay/config', 'POST', { url });
+}
+
+// ---------- Copy URL ----------
+function copyUrl(el) {
+  navigator.clipboard.writeText(el.textContent).then(() => {
+    el.classList.add('copied');
+    setTimeout(() => el.classList.remove('copied'), 1500);
+  });
+}
+
+// ---------- Init ----------
+loadConfig();
+startPlayer();
+pollStatus();
+setInterval(pollStatus, 3000);
+</script>
+</body>
+</html>

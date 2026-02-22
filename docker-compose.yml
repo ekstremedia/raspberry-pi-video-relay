@@ -1,0 +1,29 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest-ffmpeg
+    container_name: mediamtx
+    restart: unless-stopped
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml
+    ports:
+      - "${RTMP_PORT:-1935}:1935"
+      - "${HLS_PORT:-8888}:8888"
+      - "8554:8554"
+
+  web:
+    build: ./web
+    container_name: video-relay-web
+    restart: unless-stopped
+    privileged: true
+    depends_on:
+      - mediamtx
+    volumes:
+      - /dev:/dev
+    environment:
+      - STREAM_KEY=${STREAM_KEY:-live}
+      - RTMP_PORT=${RTMP_PORT:-1935}
+      - HLS_PORT=${HLS_PORT:-8888}
+      - RELAY_ENABLED=${RELAY_ENABLED:-false}
+      - RELAY_URL=${RELAY_URL:-}
+    ports:
+      - "${WEB_PORT:-8080}:8080"
