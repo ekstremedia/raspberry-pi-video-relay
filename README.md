@@ -54,7 +54,7 @@ Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) from t
 1. **Clone the repository:**
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/raspberry-pi-video-relay.git
+git clone https://github.com/ekstremedia/raspberry-pi-video-relay.git
 cd raspberry-pi-video-relay
 ```
 
