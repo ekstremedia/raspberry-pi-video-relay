@@ -19,6 +19,7 @@ services:
       - mediamtx
     volumes:
       - /dev:/dev
+      - web-data:/app/data
     environment:
       - STREAM_KEY=${STREAM_KEY:-live}
       - RTMP_PORT=${RTMP_PORT:-1935}
@@ -27,3 +28,6 @@ services:
       - RELAY_URL=${RELAY_URL:-}
     ports:
       - "${WEB_PORT:-8080}:8080"
+
+volumes:
+  web-data:

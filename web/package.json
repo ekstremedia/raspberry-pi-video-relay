@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "jest --verbose"
+    "test": "jest --verbose --forceExit"
   },
   "dependencies": {
     "express": "^4.21.0"

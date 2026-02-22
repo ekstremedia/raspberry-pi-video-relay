@@ -11,6 +11,39 @@ const STREAM_KEY = process.env.STREAM_KEY || 'live';
 const RTMP_PORT = process.env.RTMP_PORT || '1935';
 const HLS_PORT = process.env.HLS_PORT || '8888';
 const MEDIAMTX_HOST = 'mediamtx';
+const SETTINGS_PATH = path.join(__dirname, 'data', 'settings.json');
+
+// ---------------------------------------------------------------------------
+// Settings persistence
+// ---------------------------------------------------------------------------
+function loadSettings() {
+  try {
+    const data = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'));
+    console.log('[web] Loaded saved settings');
+    return data;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveSettings() {
+  try {
+    const dir = path.dirname(SETTINGS_PATH);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const data = {
+      processor: {
+        settings: processor.settings,
+        outputSettings: processor.outputSettings,
+        inputSource: processor.inputSource,
+      },
+      relay: { url: relay.url },
+      autoStart: processor._wantRunning || processor.running,
+    };
+    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(data, null, 2));
+  } catch (e) {
+    console.error('[web] Failed to save settings:', e.message);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Processor Manager
@@ -66,6 +99,7 @@ class ProcessorManager {
 
     // Input section
     if (isDevice) {
+      args.push('-use_wallclock_as_timestamps', '1');
       args.push('-f', 'v4l2');
       args.push('-video_size', `${src.width}x${src.height}`);
       args.push('-framerate', src.framerate);
@@ -340,21 +374,25 @@ app.get('/api/status', (req, res) => {
 // Processor endpoints
 app.post('/api/processor/start', (req, res) => {
   processor.start();
+  saveSettings();
   res.json({ ok: true, ...processor.status() });
 });
 
 app.post('/api/processor/stop', (req, res) => {
   processor.stop();
+  saveSettings();
   res.json({ ok: true, ...processor.status() });
 });
 
 app.post('/api/processor/settings', (req, res) => {
   processor.updateSettings(req.body);
+  saveSettings();
   res.json({ ok: true, ...processor.status() });
 });
 
 app.post('/api/processor/output', (req, res) => {
   processor.updateOutputSettings(req.body);
+  saveSettings();
   res.json({ ok: true, ...processor.status() });
 });
 
@@ -364,17 +402,20 @@ app.get('/api/devices', (req, res) => {
 
 app.post('/api/processor/input', (req, res) => {
   processor.updateInputSource(req.body);
+  saveSettings();
   res.json({ ok: true, ...processor.status() });
 });
 
 // Relay endpoints
 app.post('/api/relay/start', (req, res) => {
   relay.start();
+  saveSettings();
   res.json({ ok: true, ...relay.status() });
 });
 
 app.post('/api/relay/stop', (req, res) => {
   relay.stop();
+  saveSettings();
   res.json({ ok: true, ...relay.status() });
 });
 
@@ -382,6 +423,7 @@ app.post('/api/relay/config', (req, res) => {
   if (req.body.url !== undefined) {
     relay.setUrl(req.body.url);
   }
+  saveSettings();
   res.json({ ok: true, ...relay.status() });
 });
 
@@ -389,16 +431,29 @@ app.post('/api/relay/config', (req, res) => {
 // Boot
 // ---------------------------------------------------------------------------
 if (require.main === module) {
+  // Restore saved settings
+  const saved = loadSettings();
+  if (saved) {
+    if (saved.processor) {
+      if (saved.processor.settings) Object.assign(processor.settings, saved.processor.settings);
+      if (saved.processor.outputSettings) Object.assign(processor.outputSettings, saved.processor.outputSettings);
+      if (saved.processor.inputSource) Object.assign(processor.inputSource, saved.processor.inputSource);
+    }
+    if (saved.relay && saved.relay.url) relay.setUrl(saved.relay.url);
+  }
+
   const PORT = 8080;
   app.listen(PORT, () => {
     console.log(`[web] Control panel running on http://0.0.0.0:${PORT}`);
     console.log(`[web] Stream key: ${STREAM_KEY}`);
 
-    // Auto-start processor in passthrough mode after a delay for mediamtx to be ready
-    setTimeout(() => {
-      console.log('[web] Auto-starting processor (passthrough)');
-      processor.start();
-    }, 3000);
+    // Auto-start processor if it was running before
+    if (saved && saved.autoStart) {
+      setTimeout(() => {
+        console.log('[web] Auto-starting processor (restored from saved settings)');
+        processor.start();
+      }, 3000);
+    }
 
     // Auto-start relay if enabled
     if (process.env.RELAY_ENABLED === 'true' && relay.url) {

@@ -14,10 +14,17 @@ jest.mock('child_process', () => ({
   execSync: jest.fn(),
 }));
 
-// We'll selectively mock fs.readdirSync inside detectDevices tests
+// Mock fs selectively — keep real implementations but allow spying
 jest.mock('fs', () => {
   const actual = jest.requireActual('fs');
-  return { ...actual, readdirSync: jest.fn(actual.readdirSync) };
+  return {
+    ...actual,
+    readdirSync: jest.fn(actual.readdirSync),
+    readFileSync: jest.fn(actual.readFileSync),
+    writeFileSync: jest.fn(),
+    existsSync: jest.fn(() => true),
+    mkdirSync: jest.fn(),
+  };
 });
 
 const { app, ProcessorManager, RelayManager, detectDevices } = require('../server');
@@ -105,6 +112,11 @@ describe('ProcessorManager', () => {
       expect(args).not.toContain('-c:v');
     });
 
+    test('does NOT include -use_wallclock_as_timestamps', () => {
+      const args = pm._buildArgs();
+      expect(args).not.toContain('-use_wallclock_as_timestamps');
+    });
+
     test('with hflip filter → -vf hflip, -c:v libx264, -c:a copy', () => {
       pm.settings.hflip = true;
       const args = pm._buildArgs();
@@ -186,6 +198,12 @@ describe('ProcessorManager', () => {
       };
     });
 
+    test('includes -use_wallclock_as_timestamps 1', () => {
+      const args = pm._buildArgs();
+      expect(args).toContain('-use_wallclock_as_timestamps');
+      expect(args[args.indexOf('-use_wallclock_as_timestamps') + 1]).toBe('1');
+    });
+
     test('produces v4l2 input args with -input_format', () => {
       const args = pm._buildArgs();
       expect(args).toContain('-f');
@@ -202,7 +220,6 @@ describe('ProcessorManager', () => {
 
     test('forces encoding — never -c copy', () => {
       const args = pm._buildArgs();
-      // Should NOT have bare "-c copy"
       const cIdx = args.indexOf('-c');
       if (cIdx !== -1) {
         expect(args[cIdx + 1]).not.toBe('copy');
@@ -244,6 +261,12 @@ describe('ProcessorManager', () => {
       expect(args).not.toContain('-input_format');
     });
 
+    test('includes -use_wallclock_as_timestamps 1', () => {
+      const args = pm._buildArgs();
+      expect(args).toContain('-use_wallclock_as_timestamps');
+      expect(args[args.indexOf('-use_wallclock_as_timestamps') + 1]).toBe('1');
+    });
+
     test('produces v4l2 input args', () => {
       const args = pm._buildArgs();
       expect(args).toContain('-f');
@@ -266,7 +289,6 @@ describe('ProcessorManager', () => {
       pm.updateSettings({ hflip: true, brightness: 0.5 });
       expect(pm.settings.hflip).toBe(true);
       expect(pm.settings.brightness).toBe(0.5);
-      // unchanged fields stay at defaults
       expect(pm.settings.vflip).toBe(false);
       expect(pm.settings.contrast).toBe(1);
     });
@@ -289,7 +311,6 @@ describe('ProcessorManager', () => {
       pm.updateInputSource({ type: 'usb', device: '/dev/video1' });
       expect(pm.inputSource.type).toBe('usb');
       expect(pm.inputSource.device).toBe('/dev/video1');
-      // unchanged fields stay at defaults
       expect(pm.inputSource.width).toBe('1280');
       expect(pm.inputSource.framerate).toBe('30');
     });
@@ -400,6 +421,12 @@ describe('detectDevices()', () => {
 // ─── API Integration Tests ───────────────────────────────────────────────────
 
 describe('API Endpoints', () => {
+  beforeEach(() => {
+    // Reset fs mocks so saveSettings() doesn't interfere
+    fs.writeFileSync.mockClear();
+    fs.existsSync.mockReturnValue(true);
+  });
+
   describe('GET /api/config', () => {
     test('returns rtmpIngestUrl, hlsPlaybackUrl, streamKey', async () => {
       const res = await request(app).get('/api/config');
@@ -434,6 +461,11 @@ describe('API Endpoints', () => {
       expect(res.body.ok).toBe(true);
       expect(res.body).toHaveProperty('running');
     });
+
+    test('saves settings to disk', async () => {
+      await request(app).post('/api/processor/start');
+      expect(fs.writeFileSync).toHaveBeenCalled();
+    });
   });
 
   describe('POST /api/processor/stop', () => {
@@ -442,6 +474,11 @@ describe('API Endpoints', () => {
       expect(res.status).toBe(200);
       expect(res.body.ok).toBe(true);
       expect(res.body.running).toBe(false);
+    });
+
+    test('saves settings to disk', async () => {
+      await request(app).post('/api/processor/stop');
+      expect(fs.writeFileSync).toHaveBeenCalled();
     });
   });
 
@@ -455,6 +492,13 @@ describe('API Endpoints', () => {
       expect(res.body.settings.hflip).toBe(true);
       expect(res.body.settings.brightness).toBe(0.3);
     });
+
+    test('saves settings to disk', async () => {
+      await request(app)
+        .post('/api/processor/settings')
+        .send({ hflip: true });
+      expect(fs.writeFileSync).toHaveBeenCalled();
+    });
   });
 
   describe('POST /api/processor/output', () => {
@@ -467,6 +511,13 @@ describe('API Endpoints', () => {
       expect(res.body.outputSettings.resolution).toBe('1920x1080');
       expect(res.body.outputSettings.codec).toBe('h265');
     });
+
+    test('saves settings to disk', async () => {
+      await request(app)
+        .post('/api/processor/output')
+        .send({ resolution: '1280x720' });
+      expect(fs.writeFileSync).toHaveBeenCalled();
+    });
   });
 
   describe('POST /api/processor/input', () => {
@@ -478,6 +529,13 @@ describe('API Endpoints', () => {
       expect(res.body.ok).toBe(true);
       expect(res.body.inputSource.type).toBe('usb');
       expect(res.body.inputSource.device).toBe('/dev/video1');
+    });
+
+    test('saves settings to disk', async () => {
+      await request(app)
+        .post('/api/processor/input')
+        .send({ type: 'usb' });
+      expect(fs.writeFileSync).toHaveBeenCalled();
     });
   });
 
@@ -500,6 +558,13 @@ describe('API Endpoints', () => {
       expect(res.body.ok).toBe(true);
       expect(res.body.url).toBe('rtmp://example.com/live/key');
     });
+
+    test('saves settings to disk', async () => {
+      await request(app)
+        .post('/api/relay/config')
+        .send({ url: 'rtmp://example.com/live' });
+      expect(fs.writeFileSync).toHaveBeenCalled();
+    });
   });
 
   describe('POST /api/relay/start', () => {
@@ -518,5 +583,63 @@ describe('API Endpoints', () => {
       expect(res.body.ok).toBe(true);
       expect(res.body.running).toBe(false);
     });
+  });
+});
+
+// ─── Settings Persistence ────────────────────────────────────────────────────
+
+describe('Settings persistence', () => {
+  test('saveSettings is called on processor start', async () => {
+    fs.writeFileSync.mockClear();
+    await request(app).post('/api/processor/start');
+    expect(fs.writeFileSync).toHaveBeenCalled();
+    const written = JSON.parse(fs.writeFileSync.mock.calls[0][1]);
+    expect(written).toHaveProperty('processor');
+    expect(written).toHaveProperty('relay');
+    expect(written).toHaveProperty('autoStart');
+  });
+
+  test('saved data includes all processor settings', async () => {
+    fs.writeFileSync.mockClear();
+    await request(app)
+      .post('/api/processor/settings')
+      .send({ hflip: true, brightness: 0.5 });
+    const written = JSON.parse(fs.writeFileSync.mock.calls[0][1]);
+    expect(written.processor.settings.hflip).toBe(true);
+    expect(written.processor.settings.brightness).toBe(0.5);
+  });
+
+  test('saved data includes input source', async () => {
+    fs.writeFileSync.mockClear();
+    await request(app)
+      .post('/api/processor/input')
+      .send({ type: 'usb', device: '/dev/video0', width: '1920', height: '1080', framerate: '25', inputFormat: 'yuyv422' });
+    const written = JSON.parse(fs.writeFileSync.mock.calls[0][1]);
+    expect(written.processor.inputSource.type).toBe('usb');
+    expect(written.processor.inputSource.device).toBe('/dev/video0');
+    expect(written.processor.inputSource.inputFormat).toBe('yuyv422');
+  });
+
+  test('saved data includes relay url', async () => {
+    fs.writeFileSync.mockClear();
+    await request(app)
+      .post('/api/relay/config')
+      .send({ url: 'rtmp://example.com/live/key' });
+    const written = JSON.parse(fs.writeFileSync.mock.calls[0][1]);
+    expect(written.relay.url).toBe('rtmp://example.com/live/key');
+  });
+
+  test('autoStart is true when processor is running', async () => {
+    fs.writeFileSync.mockClear();
+    await request(app).post('/api/processor/start');
+    const written = JSON.parse(fs.writeFileSync.mock.calls[0][1]);
+    expect(written.autoStart).toBe(true);
+  });
+
+  test('autoStart is false when processor is stopped', async () => {
+    fs.writeFileSync.mockClear();
+    await request(app).post('/api/processor/stop');
+    const written = JSON.parse(fs.writeFileSync.mock.calls[0][1]);
+    expect(written.autoStart).toBe(false);
   });
 });

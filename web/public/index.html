@@ -45,6 +45,7 @@
   .cards { display: grid; grid-template-columns: 1fr; gap: 14px; }
   @media (min-width: 700px) { .cards { grid-template-columns: 1fr 1fr; } }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .card-body-disabled { opacity: 0.35; pointer-events: none; }
   .card h2 { font-size: 14px; font-weight: 600; margin-bottom: 14px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
 
   /* URL display */
@@ -106,6 +107,13 @@
   .device-item:hover { border-color: var(--accent); background: var(--surface2); }
   .device-item .dev-path { font-family: 'SF Mono', 'Fira Code', monospace; color: var(--accent-hover); }
   .device-item .dev-name { color: var(--text-dim); font-size: 12px; }
+
+  /* Log panel */
+  .log-panel { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; margin-top: 14px; max-height: 140px; overflow-y: auto; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; line-height: 1.5; color: var(--text-dim); }
+  .log-panel .log-line { white-space: nowrap; }
+  .log-panel .log-ok { color: var(--green); }
+  .log-panel .log-err { color: var(--red); }
+  .log-panel .log-info { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -203,53 +211,60 @@
       </div>
 
       <div class="ctrl-row" style="margin-top:6px;">
+        <label>Stream</label>
+        <input type="checkbox" class="toggle" id="procToggle" onchange="toggleProcessor()">
+      </div>
+      <div class="ctrl-row">
         <label></label>
         <button class="btn btn-sm btn-primary" onclick="applyInputSource()">Apply Input</button>
       </div>
     </div>
 
     <!-- Video Processing -->
-    <div class="card">
+    <div class="card" id="cardFilters">
       <h2>Video Processing</h2>
-      <div class="card-helper">Adjust the image before it reaches viewers. Passthrough mode uses zero CPU.</div>
       <div class="ctrl-row">
-        <label>Processor</label>
-        <input type="checkbox" class="toggle" id="procToggle" onchange="toggleProcessor()">
+        <label>Filters</label>
+        <input type="checkbox" class="toggle" id="filtersToggle" onchange="toggleFilters()">
+        <span id="filtersStatus" style="font-size:12px; color:var(--text-dim);">Passthrough</span>
       </div>
-      <div class="ctrl-row">
-        <label>Flip</label>
-        <button class="btn btn-sm btn-outline" id="btnHflip" onclick="toggleFlip('hflip')">H-Flip</button>
-        <button class="btn btn-sm btn-outline" id="btnVflip" onclick="toggleFlip('vflip')">V-Flip</button>
-      </div>
-      <div class="ctrl-row">
-        <label>Brightness</label>
-        <input type="range" id="brightness" min="-1" max="1" step="0.05" value="0" oninput="sliderChange()">
-        <span class="slider-val" id="brightnessVal">0</span>
-      </div>
-      <div class="ctrl-row">
-        <label>Contrast</label>
-        <input type="range" id="contrast" min="0" max="3" step="0.05" value="1" oninput="sliderChange()">
-        <span class="slider-val" id="contrastVal">1</span>
-      </div>
-      <div class="ctrl-row">
-        <label>Saturation</label>
-        <input type="range" id="saturation" min="0" max="3" step="0.05" value="1" oninput="sliderChange()">
-        <span class="slider-val" id="saturationVal">1</span>
-      </div>
-      <div class="ctrl-row">
-        <label>Gamma</label>
-        <input type="range" id="gamma" min="0.1" max="5" step="0.1" value="1" oninput="sliderChange()">
-        <span class="slider-val" id="gammaVal">1</span>
-      </div>
-      <div class="ctrl-row">
-        <label></label>
-        <button class="btn btn-sm btn-outline" onclick="resetFilters()">Reset All</button>
-        <button class="btn btn-sm btn-primary" onclick="applyFilters()">Apply</button>
+      <div id="filtersBody" class="card-body-disabled">
+        <div class="card-helper">Adjust the image before it reaches viewers. Enabling filters uses CPU for re-encoding.</div>
+        <div class="ctrl-row">
+          <label>Flip</label>
+          <button class="btn btn-sm btn-outline" id="btnHflip" onclick="toggleFlip('hflip')">H-Flip</button>
+          <button class="btn btn-sm btn-outline" id="btnVflip" onclick="toggleFlip('vflip')">V-Flip</button>
+        </div>
+        <div class="ctrl-row">
+          <label>Brightness</label>
+          <input type="range" id="brightness" min="-1" max="1" step="0.05" value="0" oninput="sliderChange()">
+          <span class="slider-val" id="brightnessVal">0</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Contrast</label>
+          <input type="range" id="contrast" min="0" max="3" step="0.05" value="1" oninput="sliderChange()">
+          <span class="slider-val" id="contrastVal">1</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Saturation</label>
+          <input type="range" id="saturation" min="0" max="3" step="0.05" value="1" oninput="sliderChange()">
+          <span class="slider-val" id="saturationVal">1</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Gamma</label>
+          <input type="range" id="gamma" min="0.1" max="5" step="0.1" value="1" oninput="sliderChange()">
+          <span class="slider-val" id="gammaVal">1</span>
+        </div>
+        <div class="ctrl-row">
+          <label></label>
+          <button class="btn btn-sm btn-outline" onclick="resetFilters()">Reset All</button>
+          <button class="btn btn-sm btn-primary" onclick="applyFilters()">Apply</button>
+        </div>
       </div>
     </div>
 
     <!-- Output Settings -->
-    <div class="card">
+    <div class="card" id="cardOutput">
       <h2>Output Settings</h2>
       <div class="card-helper">Controls the output encoding. Leave at defaults for zero-CPU passthrough. Changing any setting enables re-encoding.</div>
       <div class="ctrl-row">
@@ -331,6 +346,7 @@
     </div>
 
   </div>
+  <div class="log-panel" id="logPanel"></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@latest/dist/hls.min.js"></script>
@@ -339,16 +355,31 @@
 let hlsPlayer = null;
 let retryTimer = null;
 let playerActive = false;
+let syncing = false;
 let inputSourceSynced = false;
+let filtersToggleSynced = false;
+let userActionCooldown = 0; // timestamp until which polls should not override toggles
 
 const video = document.getElementById('video');
 const noSignal = document.getElementById('noSignal');
+
+// ---------- Log ----------
+function log(msg, type = '') {
+  const panel = document.getElementById('logPanel');
+  const line = document.createElement('div');
+  line.className = 'log-line' + (type ? ` log-${type}` : '');
+  const ts = new Date().toLocaleTimeString();
+  line.textContent = `${ts}  ${msg}`;
+  panel.appendChild(line);
+  if (panel.children.length > 50) panel.removeChild(panel.firstChild);
+  panel.scrollTop = panel.scrollHeight;
+}
 
 // ---------- HLS Player ----------
 function getHlsUrl() {
   // Use the same hostname the browser is on, with HLS port
   const hlsPort = new URLSearchParams(window.location.search).get('hlsPort') || '8888';
-  return `http://${window.location.hostname}:${hlsPort}/live`;
+  return `http://${window.location.hostname}:${hlsPort}/live/index.m3u8`;
 }
 
 function startPlayer() {
@@ -421,11 +452,23 @@ async function api(endpoint, method = 'GET', body = null) {
 }
 
 // ---------- Config ----------
+let rtmpIngestUrl = '';
 async function loadConfig() {
   const cfg = await api('/api/config');
+  rtmpIngestUrl = cfg.rtmpIngestUrl;
   document.getElementById('rtmpUrl').textContent = cfg.rtmpIngestUrl;
   document.getElementById('hlsUrl').textContent = cfg.hlsPlaybackUrl;
-  document.getElementById('noSignalUrl').textContent = 'Push a stream to ' + cfg.rtmpIngestUrl;
+  updateNoSignalHint();
+}
+
+function updateNoSignalHint() {
+  const el = document.getElementById('noSignalUrl');
+  const type = document.getElementById('inputType').value;
+  if (type === 'rtmp') {
+    el.textContent = 'Push a stream to ' + rtmpIngestUrl;
+  } else {
+    el.textContent = 'Toggle Stream on to start capturing';
+  }
 }
 
 // ---------- Input source controls ----------
@@ -434,6 +477,7 @@ function inputTypeChanged() {
   document.getElementById('rtmpSection').style.display = type === 'rtmp' ? '' : 'none';
   document.getElementById('deviceSection').style.display = type !== 'rtmp' ? '' : 'none';
   document.getElementById('inputFormatRow').style.display = type === 'usb' ? '' : 'none';
+  updateNoSignalHint();
 }
 
 async function scanDevices() {
@@ -450,7 +494,12 @@ async function scanDevices() {
       const item = document.createElement('div');
       item.className = 'device-item';
       item.innerHTML = `<span class="dev-path">${d.device}</span><span class="dev-name">${d.name}</span>`;
-      item.onclick = () => { document.getElementById('devicePath').value = d.device; };
+      item.onclick = () => {
+        document.getElementById('devicePath').value = d.device;
+        autoFillDevice(d.name);
+        log(`Selected ${d.device} (${d.name})`, 'info');
+        listEl.innerHTML = '';
+      };
       listEl.appendChild(item);
     });
   } catch (e) {
@@ -458,7 +507,31 @@ async function scanDevices() {
   }
 }
 
+function autoFillDevice(name) {
+  const n = name.toLowerCase();
+  if (n.includes('cam link') || n.includes('elgato')) {
+    document.getElementById('captureRes').value = '1920x1080';
+    document.getElementById('captureFps').value = '25';
+    document.getElementById('captureFormat').value = 'yuyv422';
+    log('Auto-filled Elgato settings: 1920x1080, 25fps, YUYV', 'ok');
+  } else if (n.includes('pispbe') || n.includes('pi camera') || n.includes('picamera')) {
+    document.getElementById('inputType').value = 'picamera';
+    inputTypeChanged();
+    document.getElementById('captureRes').value = '1920x1080';
+    document.getElementById('captureFps').value = '30';
+    log('Auto-filled Pi Camera settings: 1920x1080, 30fps', 'ok');
+  }
+}
+
+function flashButton(btn, text) {
+  const orig = btn.textContent;
+  btn.textContent = text || 'Saved';
+  btn.disabled = true;
+  setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 1200);
+}
+
 async function applyInputSource() {
+  const btn = event.target;
   const type = document.getElementById('inputType').value;
   const body = { type };
   if (type !== 'rtmp') {
@@ -469,8 +542,11 @@ async function applyInputSource() {
     body.framerate = document.getElementById('captureFps').value;
     body.inputFormat = type === 'usb' ? document.getElementById('captureFormat').value : '';
   }
+  log(`Applying input: ${type}` + (type !== 'rtmp' ? ` (${body.device} ${body.width}x${body.height} @${body.framerate}fps)` : ''), 'info');
   const res = await api('/api/processor/input', 'POST', body);
   if (res.inputSource) syncInputSource(res.inputSource);
+  log('Input settings applied', 'ok');
+  flashButton(btn, 'Applied');
 }
 
 function syncInputSource(src) {
@@ -487,30 +563,38 @@ function syncInputSource(src) {
 async function pollStatus() {
   try {
     const st = await api('/api/status');
+    syncing = true;
 
     // Processor
     const procEl = document.getElementById('stProcessor');
     const procToggle = document.getElementById('procToggle');
     const srcType = st.processor.inputSource ? st.processor.inputSource.type : 'rtmp';
     const srcLabel = srcType === 'usb' ? 'USB Cam' : srcType === 'picamera' ? 'Pi Cam' : 'RTMP';
+    const inCooldown = Date.now() < userActionCooldown;
     if (st.processor.running) {
       procEl.className = 'st-on';
       const mode = st.processor.filters ? 'filtering' : 'passthrough';
-      procEl.textContent = `Processor: ${mode} (${srcLabel})`;
-      procToggle.checked = true;
+      procEl.textContent = `Stream: ${mode} (${srcLabel})`;
+      if (!inCooldown) procToggle.checked = true;
     } else {
       procEl.className = 'st-off';
-      procEl.textContent = 'Processor: off';
-      procToggle.checked = false;
+      procEl.textContent = 'Stream: off';
+      if (!inCooldown) procToggle.checked = false;
+    }
+
+    // Sync filters toggle from server on first load only
+    if (!filtersToggleSynced) {
+      const filtersOn = st.processor.filters;
+      document.getElementById('filtersToggle').checked = filtersOn;
+      document.getElementById('filtersBody').classList.toggle('card-body-disabled', !filtersOn);
+      document.getElementById('filtersStatus').textContent = filtersOn ? 'Active' : 'Passthrough';
+      filtersToggleSynced = true;
     }
 
     // Sync settings from server
     syncSliders(st.processor.settings);
     syncOutputSettings(st.processor.outputSettings);
-    if (!inputSourceSynced) {
-      syncInputSource(st.processor.inputSource);
-      inputSourceSynced = true;
-    }
+    syncInputSource(st.processor.inputSource);
 
     // Relay
     const relayEl = document.getElementById('stRelay');
@@ -530,6 +614,7 @@ async function pollStatus() {
       relayDot.className = 'dot dot-gray';
       relayLabel.textContent = 'Disconnected';
     }
+    syncing = false;
     if (st.relay.url) {
       document.getElementById('relayUrl').value = st.relay.url;
     }
@@ -556,9 +641,38 @@ function syncSliders(settings) {
 
 // ---------- Processor controls ----------
 async function toggleProcessor() {
+  if (syncing) return;
   const on = document.getElementById('procToggle').checked;
-  await api(on ? '/api/processor/start' : '/api/processor/stop', 'POST');
+  userActionCooldown = Date.now() + 8000;
+  log(on ? 'Starting stream...' : 'Stopping stream...', 'info');
+  const res = await api(on ? '/api/processor/start' : '/api/processor/stop', 'POST');
+  log(on ? 'Stream started' : 'Stream stopped', 'ok');
   updateBadge();
+}
+
+async function toggleFilters() {
+  if (syncing) return;
+  const on = document.getElementById('filtersToggle').checked;
+  document.getElementById('filtersBody').classList.toggle('card-body-disabled', !on);
+  document.getElementById('filtersStatus').textContent = on ? 'Active' : 'Passthrough';
+  if (!on) {
+    log('Disabling filters (switching to passthrough)', 'info');
+    userActionCooldown = Date.now() + 8000;
+    // Reset filters to defaults (passthrough)
+    await api('/api/processor/settings', 'POST', {
+      hflip: false, vflip: false,
+      brightness: 0, contrast: 1, saturation: 1, gamma: 1,
+    });
+    log('Filters disabled', 'ok');
+    // Reset UI controls to match
+    document.getElementById('btnHflip').classList.remove('active');
+    document.getElementById('btnVflip').classList.remove('active');
+    document.getElementById('brightness').value = 0;
+    document.getElementById('contrast').value = 1;
+    document.getElementById('saturation').value = 1;
+    document.getElementById('gamma').value = 1;
+    sliderChange();
+  }
 }
 
 function toggleFlip(which) {
@@ -574,6 +688,9 @@ function sliderChange() {
 }
 
 async function applyFilters() {
+  const btn = event.target;
+  log('Applying video filters...', 'info');
+  userActionCooldown = Date.now() + 8000;
   await api('/api/processor/settings', 'POST', {
     hflip: document.getElementById('btnHflip').classList.contains('active'),
     vflip: document.getElementById('btnVflip').classList.contains('active'),
@@ -582,6 +699,8 @@ async function applyFilters() {
     saturation: parseFloat(document.getElementById('saturation').value),
     gamma: parseFloat(document.getElementById('gamma').value),
   });
+  log('Filters applied (stream restarting)', 'ok');
+  flashButton(btn, 'Applied');
 }
 
 function resetFilters() {
@@ -606,6 +725,9 @@ function syncOutputSettings(os) {
 }
 
 async function applyOutput() {
+  const btn = event.target;
+  log('Applying output settings...', 'info');
+  userActionCooldown = Date.now() + 8000;
   await api('/api/processor/output', 'POST', {
     resolution: document.getElementById('outResolution').value,
     bitrate: document.getElementById('outBitrate').value,
@@ -613,6 +735,8 @@ async function applyOutput() {
     codec: document.getElementById('outCodec').value,
     preset: document.getElementById('outPreset').value,
   });
+  log('Output settings applied (stream restarting)', 'ok');
+  flashButton(btn, 'Applied');
 }
 
 function resetOutput() {
@@ -626,6 +750,7 @@ function resetOutput() {
 
 // ---------- Relay controls ----------
 async function toggleRelay() {
+  if (syncing) return;
   const on = document.getElementById('relayToggle').checked;
   if (on) {
     const url = document.getElementById('relayUrl').value;
@@ -642,8 +767,10 @@ async function toggleRelay() {
 }
 
 async function saveRelayUrl() {
+  const btn = event.target;
   const url = document.getElementById('relayUrl').value;
   await api('/api/relay/config', 'POST', { url });
+  flashButton(btn);
 }
 
 // ---------- Copy URL ----------
